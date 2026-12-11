@@ -1,0 +1,21 @@
+# Kredensial lokal (tidak boleh ikut ter-commit)
+HidroponikESP32_V2/secrets.h
+
+# Build & artifact lokal
+.build/
+.deps/
+build/
+*.exe
+*.bin
+*.elf
+*.map
+*.log
+
+# Node & Firebase emulator lokal
+tests/node_modules/
+tests/.firebase/
+
+# OS & editor
+.DS_Store
+Thumbs.db
+.vscode/

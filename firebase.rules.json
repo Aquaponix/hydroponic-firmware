@@ -1,0 +1,267 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "allowed_devices": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": false
+      }
+    },
+    "hidroponik": {
+      ".read": "auth != null && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email_verified === true && root.child('allowed_users').child(auth.uid).val() === true",
+      "telemetry": {
+        ".write": "auth != null && auth.token.firebase.sign_in_provider === 'password' && root.child('allowed_devices').child(auth.uid).val() === true && newData.exists()",
+        ".validate": "newData.hasChildren([\"ph_ok\",\"tds_ok\",\"dht_ok\",\"r1\",\"r2\",\"r3\",\"r4\",\"r5\",\"state\",\"schema_version\",\"boot_id\",\"uptime_ms\",\"sp_ph\",\"sp_tds\",\"pump5\",\"mix_rem_s\",\"test_rem_s\",\"last_dose_ms\",\"wifi\",\"ntp_synced\",\"cloud_ready\",\"cal_hold\",\"tds_range_ok\",\"cal_ph7_v\",\"cal_ph4_v\",\"cal_tds_k\",\"cmd_status\",\"last_cmd\",\"cmd_seq\",\"history_dropped\",\"pump_k_1\",\"pump_k_2\",\"pump_k_3\",\"pump_k_4\",\"pump_ml10_1\",\"pump_ml10_2\",\"pump_ml10_3\",\"pump_ml10_4\"]) && (newData.child('ph_ok').val() !== true || newData.child('ph').isNumber()) && (newData.child('tds_ok').val() !== true || newData.child('tds').isNumber()) && (newData.child('dht_ok').val() !== true || (newData.child('temp').isNumber() && newData.child('hum').isNumber())) && newData.child('pump5').val() === newData.child('r5').val()",
+        "ph": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 14"
+        },
+        "tds": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5000"
+        },
+        "temp": {
+          ".validate": "newData.isNumber() && newData.val() >= -40 && newData.val() <= 80"
+        },
+        "hum": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+        },
+        "ph_ok": {
+          ".validate": "newData.isBoolean()"
+        },
+        "tds_ok": {
+          ".validate": "newData.isBoolean()"
+        },
+        "dht_ok": {
+          ".validate": "newData.isBoolean()"
+        },
+        "r1": {
+          ".validate": "newData.isBoolean()"
+        },
+        "r2": {
+          ".validate": "newData.isBoolean()"
+        },
+        "r3": {
+          ".validate": "newData.isBoolean()"
+        },
+        "r4": {
+          ".validate": "newData.isBoolean()"
+        },
+        "r5": {
+          ".validate": "newData.isBoolean()"
+        },
+        "state": {
+          ".validate": "newData.isString() && (newData.val() === 'WARMUP' || newData.val() === 'OPTIMAL' || newData.val() === 'DOSE pH+' || newData.val() === 'DOSE pH-' || newData.val() === 'DOSE A' || newData.val() === 'GAP A-B' || newData.val() === 'DOSE B' || newData.val() === 'MIX AB' || newData.val() === 'MIX pH' || newData.val() === 'SNS ERR' || newData.val() === 'PAUSED R5' || newData.val() === 'CAL HOLD' || newData.val() === 'TDS LIMIT' || newData.val() === 'DOSE LIMIT' || newData.val() === 'TEST R1' || newData.val() === 'TEST R2' || newData.val() === 'TEST R3' || newData.val() === 'TEST R4' || newData.val() === 'TEST R5' || newData.val() === 'TEST10 R1' || newData.val() === 'TEST10 R2' || newData.val() === 'TEST10 R3' || newData.val() === 'TEST10 R4')"
+        },
+        "schema_version": {
+          ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 1"
+        },
+        "boot_id": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4294967295"
+        },
+        "uptime_ms": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 9007199254740991"
+        },
+        "ts": {
+          ".validate": "newData.isNumber() && newData.val() >= 1704067200000 && newData.val() <= 9007199254740991"
+        },
+        "v_ph": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5"
+        },
+        "v_tds": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 3.5"
+        },
+        "ph_stable": {
+          ".validate": "newData.isBoolean()"
+        },
+        "tds_stable": {
+          ".validate": "newData.isBoolean()"
+        },
+        "sp_ph": {
+          ".validate": "newData.isNumber() && newData.val() >= 4.5 && newData.val() <= 7.5"
+        },
+        "sp_tds": {
+          ".validate": "newData.isNumber() && newData.val() >= 300 && newData.val() <= 2500"
+        },
+        "pump5": {
+          ".validate": "newData.isBoolean()"
+        },
+        "mix_rem_s": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 60"
+        },
+        "test_rem_s": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10"
+        },
+        "last_dose_ms": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 6000"
+        },
+        "wifi": {
+          ".validate": "newData.isBoolean()"
+        },
+        "ntp_synced": {
+          ".validate": "newData.isBoolean()"
+        },
+        "cloud_ready": {
+          ".validate": "newData.isBoolean()"
+        },
+        "cal_hold": {
+          ".validate": "newData.isBoolean()"
+        },
+        "tds_range_ok": {
+          ".validate": "newData.isBoolean()"
+        },
+        "cal_ph7_v": {
+          ".validate": "newData.isNumber() && newData.val() >= 0.15 && newData.val() <= 4.5"
+        },
+        "cal_ph4_v": {
+          ".validate": "newData.isNumber() && newData.val() >= 0.15 && newData.val() <= 4.5"
+        },
+        "cal_tds_k": {
+          ".validate": "newData.isNumber() && newData.val() >= 0.2 && newData.val() <= 5"
+        },
+        "cmd_status": {
+          ".validate": "newData.isString() && newData.val().length <= 159"
+        },
+        "last_cmd": {
+          ".validate": "newData.isString() && newData.val().length <= 63"
+        },
+        "cmd_seq": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4294967295"
+        },
+        "history_dropped": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4294967295"
+        },
+        "$other": {
+          ".validate": false
+        },
+        "pump_k_1": {
+          ".validate": "newData.isNumber() && newData.val() >= 0.25 && newData.val() <= 4"
+        },
+        "pump_ml10_1": {
+          ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 150"
+        },
+        "pump_k_2": {
+          ".validate": "newData.isNumber() && newData.val() >= 0.25 && newData.val() <= 4"
+        },
+        "pump_ml10_2": {
+          ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 150"
+        },
+        "pump_k_3": {
+          ".validate": "newData.isNumber() && newData.val() >= 0.25 && newData.val() <= 4"
+        },
+        "pump_ml10_3": {
+          ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 150"
+        },
+        "pump_k_4": {
+          ".validate": "newData.isNumber() && newData.val() >= 0.25 && newData.val() <= 4"
+        },
+        "pump_ml10_4": {
+          ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 150"
+        },
+        "cal_ph_complete": {
+          ".validate": "newData.isBoolean()"
+        }
+      },
+      "command": {
+        ".read": "auth != null && auth.token.firebase.sign_in_provider === 'password' && root.child('allowed_devices').child(auth.uid).val() === true",
+        ".write": "((auth != null && auth.token.firebase.sign_in_provider === 'password' && root.child('allowed_devices').child(auth.uid).val() === true) && newData.isString() && newData.val() === '') || ((auth != null && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email_verified === true && root.child('allowed_users').child(auth.uid).val() === true) && (!data.exists() || data.val() === '') && newData.isString() && newData.val().length > 0)",
+        ".validate": "newData.isString() && newData.val().length <= 63 && (newData.val() === '' || newData.val().matches(/^(SETPOMPA:[01]|SETPH:[0-9]+([.][0-9]+)?|SETTDS:[0-9]+([.][0-9]+)?|TEST:[1-5]|TEST10:[1-4]|CALPH7|CALPH4|CALTDS:[0-9]+([.][0-9]+)?|CALPUMP:[1-4]:[0-9]+([.][0-9]+)?)$/))"
+      },
+      "history": {
+        ".indexOn": [
+          "ts"
+        ],
+        "$pushId": {
+          ".write": "auth != null && auth.token.firebase.sign_in_provider === 'password' && root.child('allowed_devices').child(auth.uid).val() === true && !data.exists() && newData.exists()",
+          ".validate": "newData.hasChildren([\"ph_ok\",\"tds_ok\",\"dht_ok\",\"r1\",\"r2\",\"r3\",\"r4\",\"r5\",\"state\",\"ts\",\"type\",\"message\",\"event_id\"]) && (newData.child('ph_ok').val() !== true || newData.child('ph').isNumber()) && (newData.child('tds_ok').val() !== true || newData.child('tds').isNumber()) && (newData.child('dht_ok').val() !== true || (newData.child('temp').isNumber() && newData.child('hum').isNumber()))",
+          "ph": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 14"
+          },
+          "tds": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5000"
+          },
+          "temp": {
+            ".validate": "newData.isNumber() && newData.val() >= -40 && newData.val() <= 80"
+          },
+          "hum": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+          },
+          "ph_ok": {
+            ".validate": "newData.isBoolean()"
+          },
+          "tds_ok": {
+            ".validate": "newData.isBoolean()"
+          },
+          "dht_ok": {
+            ".validate": "newData.isBoolean()"
+          },
+          "r1": {
+            ".validate": "newData.isBoolean()"
+          },
+          "r2": {
+            ".validate": "newData.isBoolean()"
+          },
+          "r3": {
+            ".validate": "newData.isBoolean()"
+          },
+          "r4": {
+            ".validate": "newData.isBoolean()"
+          },
+          "r5": {
+            ".validate": "newData.isBoolean()"
+          },
+          "state": {
+            ".validate": "newData.isString() && (newData.val() === 'WARMUP' || newData.val() === 'OPTIMAL' || newData.val() === 'DOSE pH+' || newData.val() === 'DOSE pH-' || newData.val() === 'DOSE A' || newData.val() === 'GAP A-B' || newData.val() === 'DOSE B' || newData.val() === 'MIX AB' || newData.val() === 'MIX pH' || newData.val() === 'SNS ERR' || newData.val() === 'PAUSED R5' || newData.val() === 'CAL HOLD' || newData.val() === 'TDS LIMIT' || newData.val() === 'DOSE LIMIT' || newData.val() === 'TEST R1' || newData.val() === 'TEST R2' || newData.val() === 'TEST R3' || newData.val() === 'TEST R4' || newData.val() === 'TEST R5' || newData.val() === 'TEST10 R1' || newData.val() === 'TEST10 R2' || newData.val() === 'TEST10 R3' || newData.val() === 'TEST10 R4')"
+          },
+          "ts": {
+            ".validate": "newData.isNumber() && newData.val() >= 1704067200000 && newData.val() <= now + 300000"
+          },
+          "type": {
+            ".validate": "newData.val() === 'telemetry' || newData.val() === 'dosing' || newData.val() === 'calibration' || newData.val() === 'test' || newData.val() === 'error'"
+          },
+          "message": {
+            ".validate": "newData.isString() && newData.val().length <= 159"
+          },
+          "event_id": {
+            ".validate": "newData.isString() && newData.val().length <= 39"
+          },
+          "sp_ph": {
+            ".validate": "newData.isNumber() && newData.val() >= 4.5 && newData.val() <= 7.5"
+          },
+          "sp_tds": {
+            ".validate": "newData.isNumber() && newData.val() >= 300 && newData.val() <= 2500"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    },
+    "allowed_users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": false
+      }
+    },
+    "fcm_tokens": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email_verified === true && root.child('allowed_users').child(auth.uid).val() === true",
+        ".write": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider === 'google.com' && auth.token.email_verified === true && root.child('allowed_users').child(auth.uid).val() === true",
+        "$tokenKey": {
+          ".validate": "$tokenKey.matches(/^t_[0-9a-f]{16}$/) && newData.hasChildren([\"token\",\"platform\",\"updated_at\"])",
+          "token": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 512"
+          },
+          "platform": {
+            ".validate": "newData.isString() && (newData.val() === 'android' || newData.val() === 'ios')"
+          },
+          "updated_at": {
+            ".validate": "newData.isNumber() && newData.val() >= 1704067200000 && newData.val() <= now + 300000"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    }
+  }
+}
