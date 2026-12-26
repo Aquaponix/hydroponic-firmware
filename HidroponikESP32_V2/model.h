@@ -45,7 +45,8 @@ struct Snapshot {
   bool calibrationHold = false;
   bool quietSampling = false; // True saat R5 dijeda 20 detik khusus untuk pengukuran tenang 1 PSU.
   bool latchedReading = false;// True saat pH/TDS yang ditampilkan berasal dari latch pengukuran tenang terakhir.
-  uint32_t mixRemaining = 0, testRemaining = 0, lastDoseMs = 0;
+  bool dftResting = false;    // True saat R5 sedang fase istirahat otomatis DFT (bukan PAUSED R5 manual).
+  uint32_t mixRemaining = 0, testRemaining = 0, lastDoseMs = 0, dftRemaining = 0;
   uint32_t commandSeq = 0, eventsDropped = 0;
   uint64_t monotonicMs = 0;
   char state[16] = "WARMUP";

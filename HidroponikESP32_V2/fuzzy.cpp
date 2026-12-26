@@ -13,7 +13,7 @@ constexpr float PH_MAX_DELTA = 3.00f;
 constexpr float PH_NOISE_VAR = 0.0020f;
 constexpr float PH_MIN_COV = 0.0005f;
 constexpr float PH_MAX_COV = 0.25f;
-constexpr float PH_DAMPING = 0.65f;
+constexpr float PH_DAMPING = 0.50f;
 
 constexpr float TDS_INIT_GAIN = 35.0f;
 constexpr float TDS_INIT_COV = 400.0f;
@@ -25,7 +25,7 @@ constexpr float TDS_MAX_DELTA = 500.0f;
 constexpr float TDS_NOISE_VAR = 72.0f;
 constexpr float TDS_MIN_COV = 1.0f;
 constexpr float TDS_MAX_COV = 1000.0f;
-constexpr float TDS_DAMPING = 0.70f;
+constexpr float TDS_DAMPING = 0.55f;
 
 constexpr float RLS_FORGETTING = 0.92f;
 }  // namespace
@@ -66,22 +66,30 @@ bool updateAdaptiveGain(bool ph, AdaptiveGain& state, float refSeconds, float ob
   return true;
 }
 
+static uint32_t doseCapMs(bool ph, float error) {
+  if (ph) {
+    return error <= config::PH_NEAR_TARGET_ERR ? config::MAX_PH_NEAR_DOSE_MS : config::MAX_PH_DOSE_MS;
+  }
+  return error <= config::TDS_NEAR_TARGET_ERR ? config::MAX_AB_NEAR_DOSE_MS : config::MAX_AB_DOSE_MS;
+}
+
 uint32_t fuzzyDuration(bool ph, float error, float delta, float k) {
   if (!std::isfinite(error) || !std::isfinite(delta) || !std::isfinite(k) || error <= 0 || k <= 0) return 0;
-  const float x = clamp(error / (ph ? 1.5f : 700.f), 0, 1);
+  const float x = clamp(error / (ph ? 1.2f : 600.f), 0, 1);
   const float trend = clamp(delta / (ph ? .3f : 150.f), -1, 1);
   const float e[3] = {fmaxf(0, 1 - 2 * x), 1 - fabsf(2 * x - 1), fmaxf(0, 2 * x - 1)};
   const float d[3] = {fmaxf(0, -trend), 1 - fabsf(trend), fmaxf(0, trend)};
-  const float phRules[3][3] = {{300, 500, 800}, {600, 1000, 1500}, {1000, 1500, 2000}};
-  const float abRules[3][3] = {{500, 1000, 1500}, {1000, 1800, 2500}, {1800, 3000, 4000}};
+  // Aturan bertahap lembut agar pH dan TDS mendarat presisi tanpa overshoot.
+  const float phRules[3][3] = {{200, 300, 450}, {350, 550, 800}, {600, 900, 1200}};
+  const float abRules[3][3] = {{300, 500, 750}, {600, 1000, 1400}, {1000, 1600, 2200}};
   float weighted = 0, weight = 0;
   for (unsigned i = 0; i < 3; ++i) for (unsigned j = 0; j < 3; ++j) {
     const float w = e[i] * d[j];
     weight += w; weighted += w * (ph ? phRules[i][j] : abRules[i][j]);
   }
   if (weight <= 0) return 0;
-  return static_cast<uint32_t>(lroundf(clamp(weighted / weight * clamp(k, .25f, 4.f),
-      100, ph ? config::MAX_PH_DOSE_MS : config::MAX_AB_DOSE_MS)));
+  const float maxMs = static_cast<float>(doseCapMs(ph, error));
+  return static_cast<uint32_t>(lroundf(clamp(weighted / weight * clamp(k, .25f, 4.f), 100.0f, maxMs)));
 }
 
 uint32_t hybridDuration(bool ph, float error, float delta, float k, const AdaptiveGain& state) {
@@ -93,8 +101,7 @@ uint32_t hybridDuration(bool ph, float error, float delta, float k, const Adapti
   const float refSeconds = damping * (error / state.gain);
   const float adaptiveMs = refSeconds * 1000.0f * clamp(k, 0.25f, 4.0f);
   if (!std::isfinite(adaptiveMs)) return fuzzyMs;
-  return static_cast<uint32_t>(
-      lroundf(clamp(adaptiveMs, 100.0f, ph ? static_cast<float>(config::MAX_PH_DOSE_MS)
-                                           : static_cast<float>(config::MAX_AB_DOSE_MS))));
+  const float maxMs = static_cast<float>(doseCapMs(ph, error));
+  return static_cast<uint32_t>(lroundf(clamp(adaptiveMs, 100.0f, maxMs)));
 }
 }

@@ -4,6 +4,7 @@
 #include "json_codec.h"
 #include "https.h"
 #include <Arduino.h>
+#include <ArduinoOTA.h>
 #include <WiFi.h>
 #include <esp_sntp.h>
 #include <sys/time.h>
@@ -167,6 +168,70 @@ bool configured() {
   }
   return strlen(config::FIREBASE_HOST) < 200 && strlen(config::FIREBASE_API_KEY) < 256;
 }
+
+bool otaStarted = false;
+bool otaDisabledLogged = false;
+unsigned otaLastPct = 101;
+
+void startOtaIfConfigured() {
+  if (otaStarted) return;
+  if (!config::OTA_PASSWORD[0]) {
+    if (!otaDisabledLogged) {
+      otaDisabledLogged = true;
+      Serial.println("[OTA] Nonaktif: isi SECRET_OTA_PASSWORD di secrets.h/setting.h untuk mengaktifkan upload Wi-Fi");
+    }
+    status.otaReady = false;
+    return;
+  }
+  ArduinoOTA.setPort(config::OTA_PORT);
+  ArduinoOTA.setHostname(config::OTA_HOSTNAME);
+  ArduinoOTA.setPassword(config::OTA_PASSWORD);
+  ArduinoOTA.setRebootOnSuccess(true);
+  ArduinoOTA.onPrepare([]() {
+    shared::requestOtaPause(true);
+    hardware::safeOutputs();
+    http.close();
+    const uint64_t waitStart = hardware::monotonicMs();
+    while (!shared::controlPausedForOta() && hardware::monotonicMs() - waitStart < 500) {
+      vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    hardware::safeOutputs();
+  });
+  ArduinoOTA.onStart([]() {
+    otaLastPct = 101;
+    Serial.printf("[OTA] Mulai update %s; seluruh relay OFF aman\n",
+                  ArduinoOTA.getCommand() == U_FLASH ? "firmware" : "filesystem");
+  });
+  ArduinoOTA.onProgress([](unsigned int progress, unsigned int total) {
+    if (!total) return;
+    const unsigned pct = static_cast<unsigned>((progress * 100ULL) / total);
+    if (otaLastPct > 100 || pct >= otaLastPct + 20 || pct == 100) {
+      otaLastPct = pct;
+      Serial.printf("[OTA] Progress: %u%%\n", pct);
+    }
+  });
+  ArduinoOTA.onEnd([]() {
+    Serial.println("[OTA] Selesai; reboot ke firmware baru...");
+  });
+  ArduinoOTA.onError([](ota_error_t error) {
+    const char* name = "UNKNOWN";
+    switch (error) {
+      case OTA_AUTH_ERROR:    name = "AUTH"; break;
+      case OTA_BEGIN_ERROR:   name = "BEGIN"; break;
+      case OTA_CONNECT_ERROR: name = "CONNECT"; break;
+      case OTA_RECEIVE_ERROR: name = "RECEIVE"; break;
+      case OTA_END_ERROR:     name = "END"; break;
+    }
+    Serial.printf("[OTA] Gagal (%s); melanjutkan operasi normal\n", name);
+    shared::requestOtaPause(false);
+  });
+  ArduinoOTA.begin();
+  otaStarted = true;
+  status.otaReady = true;
+  Serial.printf("[OTA] Siap di %s.local (%s:%u)\n",
+                config::OTA_HOSTNAME, status.ip[0] ? status.ip : "0.0.0.0",
+                static_cast<unsigned>(config::OTA_PORT));
+}
 }
 
 void cloudTask(void*) {
@@ -192,6 +257,12 @@ void cloudTask(void*) {
     status.wifi = WiFi.status() == WL_CONNECTED;
     status.ntp = timestamp(now) != 0;
     if (!status.wifi) {
+      if (otaStarted) {
+        ArduinoOTA.end();
+        otaStarted = false;
+      }
+      status.otaReady = false;
+      status.ip[0] = 0;
       http.close();
       status.firebase = false; status.ready = false;
       if (wasConnected) quarantine = true;
@@ -208,6 +279,15 @@ void cloudTask(void*) {
       }
     } else {
       wifiReconnectFails = 0;
+      const IPAddress ip = WiFi.localIP();
+      snprintf(status.ip, sizeof(status.ip), "%u.%u.%u.%u", ip[0], ip[1], ip[2], ip[3]);
+      startOtaIfConfigured();
+      if (otaStarted) {
+        ArduinoOTA.handle();
+        if (shared::otaPauseRequested()) {
+          shared::requestOtaPause(false);
+        }
+      }
     }
     wasConnected = status.wifi;
 
@@ -215,20 +295,24 @@ void cloudTask(void*) {
     if (waitingAck && !haveAck && xQueueReceive(shared::acknowledgements, &ack, 0) == pdTRUE) haveAck = true;
 
     if (enabled && status.wifi && status.ntp && ensureAuth(now)) {
+      const bool wasReady = status.ready;
+      if (!waitingAck && (lastPoll == 0 || now - lastPoll >= config::COMMAND_POLL_MS)) {
+        lastPoll = now;
+        waitingAck = poll(quarantine);
+      }
+      if (!wasReady && status.ready) {
+        lastPublish = 0; // Segera kirim cloud_ready=true tanpa menunggu siklus TELEMETRY_MS berikutnya.
+      }
+      now = hardware::monotonicMs();
       if (haveAck) {
         hydro::Snapshot reply = latest;
         reply.commandSeq = ack.commandSeq;
         memcpy(reply.commandStatus, ack.commandStatus, sizeof(reply.commandStatus));
         memcpy(reply.lastCommand, ack.lastCommand, sizeof(reply.lastCommand));
         if (publish(reply)) { haveAck = false; waitingAck = false; lastPublish = hardware::monotonicMs(); }
-      } else if (now - lastPublish >= config::TELEMETRY_MS) {
+      } else if (lastPublish == 0 || now - lastPublish >= config::TELEMETRY_MS) {
         lastPublish = now;
         publish(latest);
-      }
-      now = hardware::monotonicMs();
-      if (!waitingAck && now - lastPoll >= config::COMMAND_POLL_MS) {
-        lastPoll = now;
-        waitingAck = poll(quarantine);
       }
       if (!haveEvent) {
         if (xQueueReceive(shared::events, &event, 0) == pdTRUE) haveEvent = true;

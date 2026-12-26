@@ -5,6 +5,7 @@ HidroponikESP32_V2/secrets.h
 .build/
 .deps/
 build/
+ml/firebase_history_snapshot.json
 *.exe
 *.bin
 *.elf

@@ -1,0 +1,118 @@
+{
+  "generated_at": "2026-12-26 21:24:18 WIB",
+  "architecture": "TinyML MLP (4->12->8->1, ReLU) + Uncertainty-Aware MPC + Online 1D RLS",
+  "params_per_model": 173,
+  "offline": {
+    "ph": {
+      "Ridge_Linear": {
+        "mae": 0.03153,
+        "rmse": 0.04211,
+        "r2": 0.85632
+      },
+      "GBDT_XGBoostStyle": {
+        "mae": 0.01532,
+        "rmse": 0.02012,
+        "r2": 0.9672
+      },
+      "TinyML_MLP": {
+        "mae": 0.01117,
+        "rmse": 0.01431,
+        "r2": 0.98341
+      }
+    },
+    "tds": {
+      "Ridge_Linear": {
+        "mae": 1.99253,
+        "rmse": 2.47498,
+        "r2": 0.97542
+      },
+      "GBDT_XGBoostStyle": {
+        "mae": 2.067,
+        "rmse": 2.52297,
+        "r2": 0.97446
+      },
+      "TinyML_MLP": {
+        "mae": 2.06864,
+        "rmse": 2.53079,
+        "r2": 0.9743
+      }
+    }
+  },
+  "closed_loop_scenarios": 36,
+  "closed_loop": {
+    "Fuzzy_Sugeno": {
+      "mean_ss_ph": 0.2721,
+      "mean_ss_tds": 46.9,
+      "max_ph_os": 0.0,
+      "mean_ph_os": 0.0,
+      "max_tds_os": 0.0,
+      "mean_tds_os": 0.0,
+      "mean_settled": 32.61,
+      "clean_rate_pct": 72.2
+    },
+    "PI_Controller": {
+      "mean_ss_ph": 0.246,
+      "mean_ss_tds": 45.44,
+      "max_ph_os": 0.0,
+      "mean_ph_os": 0.0,
+      "max_tds_os": 0.0,
+      "mean_tds_os": 0.0,
+      "mean_settled": 30.5,
+      "clean_rate_pct": 77.8
+    },
+    "GBDT_Static_MPC": {
+      "mean_ss_ph": 0.1728,
+      "mean_ss_tds": 39.07,
+      "max_ph_os": 0.124,
+      "mean_ph_os": 0.0113,
+      "max_tds_os": 41.21,
+      "mean_tds_os": 1.44,
+      "mean_settled": 22.42,
+      "clean_rate_pct": 86.1
+    },
+    "TinyML_MLP_Static": {
+      "mean_ss_ph": 0.1771,
+      "mean_ss_tds": 40.07,
+      "max_ph_os": 0.2912,
+      "mean_ph_os": 0.0184,
+      "max_tds_os": 0.0,
+      "mean_tds_os": 0.0,
+      "mean_settled": 21.39,
+      "clean_rate_pct": 80.6
+    },
+    "TinyML_MLP_MPC_RLS": {
+      "mean_ss_ph": 0.1758,
+      "mean_ss_tds": 39.71,
+      "max_ph_os": 0.1865,
+      "mean_ph_os": 0.0084,
+      "max_tds_os": 1.58,
+      "mean_tds_os": 0.04,
+      "mean_settled": 21.19,
+      "clean_rate_pct": 86.1
+    }
+  },
+  "real_firebase": {
+    "available": true,
+    "clean_events": 33,
+    "channels": {
+      "ph_up": {
+        "count": 15,
+        "zero_shot_mae": 0.3467,
+        "online_rls_adapted_mae": 0.321,
+        "learned_alpha": 2.977
+      },
+      "ph_down": {
+        "count": 11,
+        "zero_shot_mae": 0.289,
+        "online_rls_adapted_mae": 0.3018,
+        "learned_alpha": 1.632
+      },
+      "tds_ab": {
+        "count": 7,
+        "zero_shot_mae": 103.3613,
+        "online_rls_adapted_mae": 90.6005,
+        "learned_alpha": 2.133
+      }
+    }
+  }
+}

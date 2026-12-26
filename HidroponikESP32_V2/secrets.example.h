@@ -12,3 +12,4 @@
 #define SECRET_FIREBASE_HOST    "your-project-default-rtdb.asia-southeast1.firebasedatabase.app"
 #define SECRET_DEVICE_EMAIL     "device@example.com"
 #define SECRET_DEVICE_PASSWORD  "PASSWORD_AKUN_PERANGKAT"
+#define SECRET_OTA_PASSWORD     "PASSWORD_OTA_ANDA"

@@ -7,7 +7,7 @@ New-Item -ItemType Directory -Path $output -Force | Out-Null
 $source = Join-Path $repoRoot "HidroponikESP32_V2"
 
 & $Compiler -std=c++17 -Wall -Wextra -Werror "-I$source" `
-  "$source\model.cpp" "$source\controller.cpp" "$source\fuzzy.cpp" "$source\dosing_diagnostics.cpp" `
+  "$source\model.cpp" "$source\controller.cpp" "$source\tinyml_dosing.cpp" "$source\fuzzy.cpp" "$source\dosing_diagnostics.cpp" `
   "$PSScriptRoot\v2_controller_test.cpp" -o "$output\v2_controller_test.exe"
 if ($LASTEXITCODE -ne 0) { throw "V2 controller test compilation failed" }
 & "$output\v2_controller_test.exe"

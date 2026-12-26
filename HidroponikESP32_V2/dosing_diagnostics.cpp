@@ -1,5 +1,5 @@
 #include "dosing_diagnostics.h"
-#include "dosing_diagnostics_model.h"
+#include "tinyml_dosing.h"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -7,9 +7,9 @@
 
 namespace dosing_diagnostics {
 Status predict(const char* command, float& after) {
-  const Model* model;
-  if (std::strncmp(command, "MLPH:", 5) == 0) model = &PH_DOWN;
-  else if (std::strncmp(command, "MLTDS:", 6) == 0) model = &NUTRIENT;
+  bool isPh = false;
+  if (std::strncmp(command, "MLPH:", 5) == 0) isPh = true;
+  else if (std::strncmp(command, "MLTDS:", 6) == 0) isPh = false;
   else return Status::NotDiagnostic;
 
   const char* input = std::strchr(command, ':') + 1;
@@ -20,14 +20,19 @@ Status predict(const char* command, float& after) {
   const float seconds = std::strtof(input, &end);
   if (end == input || *end != '\0' || !std::isfinite(seconds)) return Status::Invalid;
 
-  const float features[] = {before, seconds};
-  float change = model->intercept;
-  for (unsigned i = 0; i < 2; ++i) {
-    if (features[i] < model->minimum[i] || features[i] > model->maximum[i])
+  if (isPh) {
+    if (before < 4.0f || before > 8.5f || seconds <= 0.0f || seconds > 2.5f) {
       return Status::OutsideTrainingRange;
-    change += model->weights[i] * ((features[i] - model->center[i]) / model->scale[i]);
+    }
+    const float delta = tinyml::predictPhDelta(before, 900.0f, false, seconds);
+    after = before - delta;
+  } else {
+    if (before < 100.0f || before > 2400.0f || seconds <= 0.0f || seconds > 3.8f) {
+      return Status::OutsideTrainingRange;
+    }
+    const float delta = tinyml::predictTdsDelta(before, 6.0f, seconds);
+    after = before + delta;
   }
-  after = before + change;
   return Status::Ok;
 }
 
@@ -37,12 +42,12 @@ bool formatResponse(const char* command, char* response, size_t capacity, int& l
   if (status == Status::NotDiagnostic) return false;
 
   if (status == Status::Ok) {
-    length = std::snprintf(response, capacity, "[ML] Simulasi sesudah=%.3f\n", after);
+    length = std::snprintf(response, capacity, "[TinyML] Prediksi sesudah=%.3f\n", after);
   } else {
     const char* reason = status == Status::Invalid
         ? "Gunakan MLPH:pH:detik / MLTDS:ppm:detik"
-        : "Input di luar rentang data latih";
-    length = std::snprintf(response, capacity, "[ML] %s\n", reason);
+        : "Input di luar rentang model TinyML (pH 4-8.5/0-2.5s, TDS 100-2400/0-3.8s)";
+    length = std::snprintf(response, capacity, "[TinyML] %s\n", reason);
   }
   return true;
 }

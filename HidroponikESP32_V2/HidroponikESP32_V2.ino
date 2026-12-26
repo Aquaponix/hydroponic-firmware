@@ -1,17 +1,22 @@
 /* HidroponikESP32_V2 — Firmware Generasi Baru (Kompatibel 100% PCB 100x100, NVS 52-byte & Firebase v1)
- * Board  : ESP32 Dev Module (ESP32 Arduino Core 3.3.x), Partition Scheme: Huge APP, Erase All Flash: Disabled
+ * Board  : ESP32 Dev Module (ESP32 Arduino Core 3.3.x), Partition Scheme: Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS), Erase All Flash: Disabled
  * Fitur V2:
  *  - Quiet-Window Sampling (QUIET_SAMPLE_R5=true) untuk setup 1 PSU: jeda R5 20 dtk tiap 3 menit & akhir MIX/WARMUP
  *    agar pembacaan pH & TDS bersih dari gangguan motor 12V, tanpa salah dosing pH Up.
  *  - Filter ADS1115 10 sampel @ 24 ms (12 siklus penuh 50 Hz PLN) + trimmed-mean 8 tengah (tolak 50/100 Hz 97,6%).
- *  - Anti-spike EMA (konfirmasi 2 sampel sebelum snap) + debounce glitch I2C ADS1115 + backoff DHT22 15 dtk.
+ *  - Anti-spike EMA (konfirmasi 2 sampel sebelum snap) + debounce glitch I2C ADS1115 + pembaca DHT22 IRAM toleran glitch.
+ *  - ArduinoOTA Wi-Fi aman (password di secrets.h, otomatis paksa semua relay OFF & jeda WDT saat flashing).
  *  - LCD 1602 pintar (pH:CAL / TDS:CAL, UKUR TENANG..., auto-recovery I2C), Watchdog 15 dtk, HTTP Keep-Alive.
- *  - Diagnostik Serial lokal: INFO / STATUS, QUIET:1 / QUIET:0, MLPH:pH:dtk, MLTDS:ppm:dtk.
+ *  - Kontrol Dosing TinyML On-Device: MLP Neural Network (4->12->8->1) + Uncertainty-Aware MPC + Online 1D RLS.
+ *  - Mode Siklus DFT adaptif siang/malam (DFT_CYCLE_ENABLED=true): siang 15 mnt ON/15 mnt OFF, malam 15 mnt ON/45 mnt OFF.
+ *  - Proteksi anti-dosing-sia-sia (3x dosing gagal/berlawanan arah otomatis mengunci dosing di DOSE LIMIT).
+ *  - Diagnostik Serial lokal: INFO / STATUS, QUIET:1 / QUIET:0, DFT:1 / DFT:0, MLPH:6.8:0.8, MLTDS:800:1.5.
  */
 #include <Arduino.h>
 #include <esp_system.h>
 #include <esp_task_wdt.h>
 #include <string.h>
+#include <time.h>
 #include "controller.h"
 #include "hardware.h"
 #include "shared.h"
@@ -28,28 +33,49 @@ static_assert(sizeof(StackType_t) == 1, "ESP-IDF task stack depth is in bytes");
 constexpr uint32_t CONTROL_STACK_BYTES = 8192;
 constexpr uint32_t CLOUD_STACK_BYTES   = 16384;
 
+static int8_t currentLocalHour(const shared::NetworkStatus& net) {
+  if (!net.ntp) return -1;
+  const time_t epoch = time(nullptr);
+  if (epoch < 1704067200L) return -1;
+  const int64_t localSec = static_cast<int64_t>(epoch) +
+                           static_cast<int64_t>(config::LOCAL_TZ_OFFSET_HOURS) * 3600LL;
+  int64_t secOfDay = localSec % 86400LL;
+  if (secOfDay < 0) secOfDay += 86400LL;
+  return static_cast<int8_t>(secOfDay / 3600LL);
+}
+
 static void printDiagnostics(const hydro::Snapshot& snap, const shared::NetworkStatus& net) {
   const auto& s = snap.settings;
   const float slopeMv = (s.ph4V - s.ph7V) / (config::CAL_PH7_VALUE - config::CAL_PH4_VALUE) * 1000.0f;
+  const int8_t hourWib = currentLocalHour(net);
   Serial.println("================ INFO HIDROPONIK ESP32 V2 ================");
-  Serial.printf("Reset=%s | Heap=%lu B (min=%lu B) | LCD=0x%02X | QuietMode=%u\n",
+  Serial.printf("Reset=%s | Heap=%lu B (min=%lu B) | LCD=0x%02X | Quiet=%u | DFT=%u\n",
                 hardware::resetReasonName(),
                 static_cast<unsigned long>(ESP.getFreeHeap()),
                 static_cast<unsigned long>(ESP.getMinFreeHeap()),
                 hardware::lcdI2cAddress(),
-                controller.quietMode() ? 1u : 0u);
-  Serial.printf("Target: pH=%.2f TDS=%.0f ppm | State=%s | R5=%u | QuietNow=%u | Latched=%u\n",
+                controller.quietMode() ? 1u : 0u,
+                controller.dftCycleMode() ? 1u : 0u);
+  Serial.printf("Target: pH=%.2f TDS=%.0f ppm | State=%s | R5=%u | QuietNow=%u | DftRest=%u(%lum) | FaultLock=%u\n",
                 s.spPh, s.spTds, snap.state, snap.relay[4] ? 1u : 0u,
-                snap.quietSampling ? 1u : 0u, snap.latchedReading ? 1u : 0u);
+                snap.quietSampling ? 1u : 0u, snap.dftResting ? 1u : 0u,
+                static_cast<unsigned long>((snap.dftRemaining + 59) / 60),
+                controller.doseFaultLocked() ? 1u : 0u);
   Serial.printf("Kalibrasi pH: pts=%lu ph7V=%.3f V ph4V=%.3f V (slope=%.1f mV/pH)\n",
                 static_cast<unsigned long>(s.phPoints), s.ph7V, s.ph4V, slopeMv);
   Serial.printf("Kalibrasi TDS: cal=%lu tdsK=%.4f | Pompa mL/10s: %.1f, %.1f, %.1f, %.1f\n",
                 static_cast<unsigned long>(s.tdsCalibrated), s.tdsK,
                 s.pumpMl10[0], s.pumpMl10[1], s.pumpMl10[2], s.pumpMl10[3]);
-  Serial.printf("Cloud: wifi=%u NTP=%u ready=%u HTTP=%d dropped=%lu\n",
-                net.wifi ? 1u : 0u, net.ntp ? 1u : 0u, net.ready ? 1u : 0u,
-                net.http, static_cast<unsigned long>(snap.eventsDropped + net.dropped));
-  Serial.println("Perintah Serial lokal: INFO | QUIET:1 | QUIET:0 | MLPH:6.97:45 | MLTDS:850:10");
+  Serial.printf("TinyML (MLP 4-12-8-1 + MPC + RLS): alpha pH+=%.2f(n=%u) pH-=%.2f(n=%u) AB=%.2f(n=%u)\n",
+                controller.tinymlPhUp().alpha, static_cast<unsigned>(controller.tinymlPhUp().observations),
+                controller.tinymlPhDown().alpha, static_cast<unsigned>(controller.tinymlPhDown().observations),
+                controller.tinymlTds().alpha, static_cast<unsigned>(controller.tinymlTds().observations));
+  Serial.printf("Cloud: wifi=%u NTP=%u(jam=%d) ready=%u HTTP=%d dropped=%lu | IP=%s | OTA=%s\n",
+                net.wifi ? 1u : 0u, net.ntp ? 1u : 0u, static_cast<int>(hourWib), net.ready ? 1u : 0u,
+                net.http, static_cast<unsigned long>(snap.eventsDropped + net.dropped),
+                net.ip[0] ? net.ip : "-",
+                net.otaReady ? config::OTA_HOSTNAME : "OFF");
+  Serial.println("Perintah Serial lokal: INFO | QUIET:1/0 | DFT:1/0 | MLPH:6.97:45 | MLTDS:850:10");
   Serial.println("==========================================================");
 }
 
@@ -65,6 +91,13 @@ static bool handleLocalSerial(const char* input) {
     const bool enable = input[6] == '1';
     controller.setQuietMode(enable, hardware::monotonicMs());
     Serial.printf("[CFG] Quiet-Window Sampling R5 = %s\n", enable ? "ON (1 PSU)" : "OFF (2 PSU)");
+    return true;
+  }
+  if (!strcmp(input, "DFT:1") || !strcmp(input, "DFT:0")) {
+    const bool enable = input[4] == '1';
+    controller.setDftCycleMode(enable, hardware::monotonicMs());
+    Serial.printf("[CFG] Mode Siklus DFT R5 = %s\n",
+                  enable ? "ON (Siang 15/15m, Malam 15/45m)" : "OFF (Kontinu 24 jam)");
     return true;
   }
   char response[64];
@@ -137,30 +170,51 @@ static void controlTask(void*) {
   hardware::beginSensors();
   hardware::beginLcd();
   controller.begin(settings, hardware::monotonicMs(), shared::captureEvent, nullptr,
-                   resumeR5, config::QUIET_SAMPLE_R5);
+                   resumeR5, config::QUIET_SAMPLE_R5, config::DFT_CYCLE_ENABLED);
   hardware::writeRelays(controller.snapshot(hardware::monotonicMs()).relay);
 
-  Serial.printf("[BOOT] HidroponikESP32 V2 | rst=%s | NVS=%s | LCD=0x%02X | WDT=%lus | R5=%s | Quiet=%u | heap=%lu\n",
+  Serial.printf("[BOOT] HidroponikESP32 V2 | rst=%s | NVS=%s | LCD=0x%02X | WDT=%lus | R5=%s | Quiet=%u | DFT=%u | heap=%lu\n",
                 hardware::resetReasonName(),
                 restored ? "valid" : "defaults",
                 hardware::lcdI2cAddress(),
                 static_cast<unsigned long>(config::WDT_TIMEOUT_MS / 1000),
                 controller.snapshot(hardware::monotonicMs()).relay[4] ? "AUTO-ON" : "OFF",
                 controller.quietMode() ? 1u : 0u,
+                controller.dftCycleMode() ? 1u : 0u,
                 static_cast<unsigned long>(ESP.getFreeHeap()));
 
   uint64_t lastLog = 0;
   TickType_t wake = xTaskGetTickCount();
   for (;;) {
     esp_task_wdt_reset();
+    if (shared::otaPauseRequested()) {
+      hardware::safeOutputs();
+      shared::setControlPausedForOta(true);
+      while (shared::otaPauseRequested()) {
+        esp_task_wdt_reset();
+        hardware::safeOutputs();
+        vTaskDelay(pdMS_TO_TICKS(50));
+      }
+      // If OTA aborted without reboot, clear any interrupted dosing/test state before resuming.
+      controller.abortForOta(hardware::monotonicMs());
+      if (controller.takeFilterReset()) hardware::resetFilters();
+      hardware::writeRelays(controller.snapshot(hardware::monotonicMs()).relay);
+      shared::setControlPausedForOta(false);
+      wake = xTaskGetTickCount();
+      continue;
+    }
+    shared::NetworkStatus net{};
+    xQueuePeek(shared::network, &net, 0);
+    const int8_t localHour = currentLocalHour(net);
+
     uint64_t now = hardware::monotonicMs();
-    controller.tick(sensors, now);
+    controller.tick(sensors, now, localHour);
     if (controller.takeFilterReset()) hardware::resetFilters();
     hydro::Snapshot snap = controller.snapshot(now);
     hardware::writeRelays(snap.relay);
 
     hardware::readSensors(controller.settings(), now, sensors);
-    controller.tick(sensors, hardware::monotonicMs());
+    controller.tick(sensors, hardware::monotonicMs(), localHour);
     if (controller.takeFilterReset()) hardware::resetFilters();
     snap = controller.snapshot(hardware::monotonicMs());
     hardware::writeRelays(snap.relay);
@@ -174,18 +228,17 @@ static void controlTask(void*) {
     snap.eventsDropped = shared::droppedEvents();
     xQueueOverwrite(shared::snapshots, &snap);
 
-    shared::NetworkStatus net{};
     xQueuePeek(shared::network, &net, 0);
     hardware::updateLcd(snap, net.wifi, hardware::monotonicMs());
 
     if (now - lastLog >= 5000 && !controller.dosingOn()) {
       lastLog = now;
-      Serial.printf("[DATA] pH=%.2f(v=%.3fV,ok=%u,st=%u%s) TDS=%.0f(v=%.3fV,ok=%u,st=%u) T=%.1f H=%.1f(ok=%u) state=%s R5=%u Q=%u wifi=%u NTP=%u HTTP=%d heap=%lu\n",
+      Serial.printf("[DATA] pH=%.2f(v=%.3fV,ok=%u,st=%u%s) TDS=%.0f(v=%.3fV,ok=%u,st=%u) T=%.1f H=%.1f(ok=%u) state=%s R5=%u Q=%u DFT=%u wifi=%u NTP=%u HTTP=%d heap=%lu\n",
                     snap.sensors.ph, snap.sensors.vPh, snap.sensors.phOk ? 1u : 0u, snap.sensors.phStable ? 1u : 0u,
                     snap.latchedReading ? ",L" : "",
                     snap.sensors.tds, snap.sensors.vTds, snap.sensors.tdsOk ? 1u : 0u, snap.sensors.tdsStable ? 1u : 0u,
                     snap.sensors.temp, snap.sensors.hum, snap.sensors.dhtOk ? 1u : 0u,
-                    snap.state, snap.relay[4] ? 1u : 0u, snap.quietSampling ? 1u : 0u,
+                    snap.state, snap.relay[4] ? 1u : 0u, snap.quietSampling ? 1u : 0u, snap.dftResting ? 1u : 0u,
                     net.wifi ? 1u : 0u, net.ntp ? 1u : 0u, net.http,
                     static_cast<unsigned long>(ESP.getFreeHeap()));
     }
